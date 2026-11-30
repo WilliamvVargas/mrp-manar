@@ -112,6 +112,8 @@
             $controlaVenc = (($_POST['controla_vencimiento'] ?? '') === '1') ? 1 : 0;
             // Semanas de cobertura del pedido sugerido del MRP (entero 0..52).
             $coberturaRaw = trim($_POST['mrp_semanas_cobertura'] ?? '');
+            // Cálculo del stock de seguridad del MRP: 'calculado' (Z, σ/CV) | 'cobertura' (X semanas).
+            $ssCalcRaw = trim($_POST['mrp_ss_calculo'] ?? 'calculado');
 
             $errores = [];
 
@@ -147,6 +149,17 @@
                 $coberturaVal = (int) $coberturaRaw;
             }
 
+            // Cálculo del stock de seguridad (obligatorio). "Por semanas de cobertura" necesita al
+            // menos 1 semana: con 0 el SS sería 0.
+            $ssCalcVal = null;
+            if (!in_array($ssCalcRaw, ['calculado', 'cobertura'], true)) {
+                $errores['mrp_ss_calculo'] = 'Seleccione el <b>cálculo de stock de seguridad</b>.';
+            } elseif ($ssCalcRaw === 'cobertura' && $coberturaVal !== null && $coberturaVal < 1) {
+                $errores['mrp_ss_calculo'] = 'Con <b>Por semanas de cobertura</b> el stock de seguridad es la demanda de esas semanas: ingrese al menos <b>1</b> semana de cobertura.';
+            } else {
+                $ssCalcVal = $ssCalcRaw;
+            }
+
             // Logo (opcional).
             $ext      = null;
             $logoFile = $_FILES['logo'] ?? ['error' => UPLOAD_ERR_NO_FILE];
@@ -169,7 +182,7 @@
                     }
                 }
 
-                if ($empresaModel->crear($nombre, $logoNombre, $posicion, $_SESSION['usuario_id'] ?? null, (int) $empresaWms, $zVal, $controlaVenc, $coberturaVal)) {
+                if ($empresaModel->crear($nombre, $logoNombre, $posicion, $_SESSION['usuario_id'] ?? null, (int) $empresaWms, $zVal, $controlaVenc, $coberturaVal, $ssCalcVal)) {
                     echo json_encode(['status' => 'success', 'message' => 'Empresa creada con éxito']);
                 }
             }
@@ -209,6 +222,8 @@
             $controlaVenc = (($_POST['controla_vencimiento'] ?? '') === '1') ? 1 : 0;
             // Semanas de cobertura del pedido sugerido del MRP (entero 0..52).
             $coberturaRaw = trim($_POST['mrp_semanas_cobertura'] ?? '');
+            // Cálculo del stock de seguridad del MRP: 'calculado' (Z, σ/CV) | 'cobertura' (X semanas).
+            $ssCalcRaw = trim($_POST['mrp_ss_calculo'] ?? 'calculado');
 
             $errores = [];
 
@@ -244,6 +259,17 @@
                 $coberturaVal = (int) $coberturaRaw;
             }
 
+            // Cálculo del stock de seguridad (obligatorio). "Por semanas de cobertura" necesita al
+            // menos 1 semana: con 0 el SS sería 0.
+            $ssCalcVal = null;
+            if (!in_array($ssCalcRaw, ['calculado', 'cobertura'], true)) {
+                $errores['mrp_ss_calculo'] = 'Seleccione el <b>cálculo de stock de seguridad</b>.';
+            } elseif ($ssCalcRaw === 'cobertura' && $coberturaVal !== null && $coberturaVal < 1) {
+                $errores['mrp_ss_calculo'] = 'Con <b>Por semanas de cobertura</b> el stock de seguridad es la demanda de esas semanas: ingrese al menos <b>1</b> semana de cobertura.';
+            } else {
+                $ssCalcVal = $ssCalcRaw;
+            }
+
             // Logo nuevo (opcional).
             $ext      = null;
             $logoFile = $_FILES['logo'] ?? ['error' => UPLOAD_ERR_NO_FILE];
@@ -268,10 +294,11 @@
                 $cambioZ      = (round((float) $actual['mrp_z_seguridad'], 2) !== $zVal);
                 $cambioVenc   = ((int) ($actual['controla_vencimiento'] ?? 1) !== $controlaVenc);
                 $cambioCob    = ((int) ($actual['mrp_semanas_cobertura'] ?? 0) !== $coberturaVal);
+                $cambioSsCalc = (($actual['mrp_ss_calculo'] ?? 'calculado') !== $ssCalcVal);
 
                 // Sin cambios: mismo nombre, misma Empresa WMS, mismo Z, mismo control de vencimiento,
                 // mismas semanas de cobertura, sin logo nuevo y sin reordenar.
-                if ($actual['nombre'] === $nombre && !$cambioWms && !$cambioZ && !$cambioVenc && !$cambioCob && !$hayLogoNuevo && !$hayPosicion) {
+                if ($actual['nombre'] === $nombre && !$cambioWms && !$cambioZ && !$cambioVenc && !$cambioCob && !$cambioSsCalc && !$hayLogoNuevo && !$hayPosicion) {
                     echo json_encode(['status' => 'no_changes', 'message' => 'No se realizaron cambios.']);
                     exit;
                 }
@@ -287,7 +314,7 @@
                     }
                 }
 
-                $empresaModel->actualizar($id, $nombre, $logoFinal, $_SESSION['usuario_id'] ?? null, (int) $empresaWms, $zVal, $controlaVenc, $coberturaVal);
+                $empresaModel->actualizar($id, $nombre, $logoFinal, $_SESSION['usuario_id'] ?? null, (int) $empresaWms, $zVal, $controlaVenc, $coberturaVal, $ssCalcVal);
 
                 // Reordena si se eligió una posición distinta.
                 if ($hayPosicion) {

@@ -78,6 +78,18 @@
                         <div class="invalid-feedback small" id="error-mrp_semanas_cobertura"></div>
                     </div>
 
+                    <!-- Cálculo del stock de seguridad del MRP: "Calculado" (fórmula estadística con Z) o
+                         "Por semanas de cobertura" (demanda de las X semanas siguientes a la llegada). -->
+                    <div class="mb-2">
+                        <label class="form-label fw-bold small mb-1" for="mrp_ss_calculo_editar">Cálculo de stock de seguridad <span class="text-danger">*</span></label>
+                        <select class="form-select form-select-sm" id="mrp_ss_calculo_editar" name="mrp_ss_calculo">
+                            <option value="calculado" selected>Calculado</option>
+                            <option value="cobertura">Por semanas de cobertura</option>
+                        </select>
+                        <div class="form-text small">Calculado: fórmula estadística con el nivel de servicio (Z). Por semanas de cobertura: el stock de seguridad es la demanda de las semanas de cobertura siguientes a la llegada del pedido.</div>
+                        <div class="invalid-feedback small" id="error-mrp_ss_calculo"></div>
+                    </div>
+
                     <!-- Controla vencimiento: Sí para alimentos (fecha de vencimiento de cada pallet del
                          WMS); No para productos no perecibles, cuyo stock se muestra "Sin vencimiento". -->
                     <div class="mb-2">

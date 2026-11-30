@@ -354,6 +354,8 @@ $(document).ready(function() {
                     $('#controla_vencimiento_editar').prop('checked', String(res.data.controla_vencimiento ?? '1') !== '0');
                     // Semanas de cobertura del MRP (por defecto 0 si la base aún no tiene la columna).
                     $('#mrp_semanas_cobertura_editar').val(res.data.mrp_semanas_cobertura ?? 0);
+                    // Cálculo del stock de seguridad (por defecto "Calculado" si la base aún no tiene la columna).
+                    $('#mrp_ss_calculo_editar').val(res.data.mrp_ss_calculo === 'cobertura' ? 'cobertura' : 'calculado');
 
                     // Posición: muestra la actual; el hidden queda vacío (= sin cambio) hasta
                     // que el usuario elija otra en el selector. Habilita el botón "Asignar".
