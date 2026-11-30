@@ -89,7 +89,7 @@
             ['Stock de seguridad', 'Stock Mín',          'Stock mínimo definido en SAP (bodega 010).'],
             ['Stock de seguridad', 'Stock Máx',          'Stock máximo definido en SAP (bodega 010).'],
             ['Stock de seguridad', 'Stock Seguridad',    'Colchón de la semana para absorber la variabilidad de la demanda. Es el piso de la reposición y el punto de reorden.'],
-            ['Stock de seguridad', 'Método SS',          '"Clásico": SS fijo (producto estable). "Estacional": SS por semana que sigue al forecast (sube en temporada alta).'],
+            ['Stock de seguridad', 'Método SS',          '"Clásico": SS fijo (producto estable). "Estacional": SS por semana que sigue al forecast (sube en temporada alta). "Semanas de cobertura": SS = demanda de las semanas de cobertura siguientes a la llegada del pedido (parámetro de la empresa).'],
             ['Stock de seguridad', 'Sigma Semanal',      'Desviación estándar semanal de la demanda histórica (σ). Base del SS clásico.'],
             ['Stock de seguridad', 'CV',                 'Coeficiente de variación (σ / media) usado en el SS estacional.'],
             ['Stock de seguridad', 'Z',                  'Factor del nivel de servicio objetivo de la empresa (1,65 ≈ 95%).'],
@@ -130,7 +130,7 @@
         // La celda se pinta con el mismo color (verde/amarillo/rojo).
         $etiquetaEstado = ['ok' => 'Ok', 'ajustado' => 'Ajustado', 'quiebre' => 'Quiebre'];
         $rellenoEstado  = ['ok' => 'verde', 'ajustado' => 'amarillo', 'quiebre' => 'rojo'];
-        $metodoSs       = ['clasico' => 'Clásico', 'estacional' => 'Estacional'];
+        $metodoSs       = ['clasico' => 'Clásico', 'estacional' => 'Estacional', 'cobertura' => 'Semanas de cobertura'];
 
         // Encabezado: Producto · [Compra] · Stock de seguridad (con su detalle) · Plan semanal.
         $enc = ['Código Producto', 'Nombre Producto', 'Familia', 'Sub-Familia', 'Proveedor',
@@ -275,6 +275,17 @@
                     $stC->execute([$_SESSION['empresa_id'] ?? null]);
                     $cVal = $stC->fetchColumn();
                     if ($cVal !== false && $cVal !== null) { $semCobertura = max(0, (int) $cVal); }
+                } catch (Throwable $e) { /* se mantiene el default */ }
+
+                // Cálculo del stock de seguridad (parámetro de la empresa):
+                //  - 'calculado' : fórmula estadística (clásico / estacional con Z). Default.
+                //  - 'cobertura' : SS = demanda de las X semanas siguientes a la llegada del pedido.
+                // Default 'calculado' si la base aún no tiene la columna.
+                $ssCalculo = 'calculado';
+                try {
+                    $stS = $pdo->prepare("SELECT mrp_ss_calculo FROM empresas WHERE id = ?");
+                    $stS->execute([$_SESSION['empresa_id'] ?? null]);
+                    if ($stS->fetchColumn() === 'cobertura') { $ssCalculo = 'cobertura'; }
                 } catch (Throwable $e) { /* se mantiene el default */ }
 
                 // Compras PENDIENTES registradas con el botón "Comprar" (aún sin OC en SAP), por
@@ -573,6 +584,18 @@
                             $ssSem[$k] = (int) round($zSeg * $cvSeg * $demProtSem[$k] * sqrt($P));
                         }
                     }
+                    // Modo "Por semanas de cobertura" (parámetro de la empresa): reemplaza la fórmula
+                    // estadística. SS(t) = demanda efectiva de las X semanas SIGUIENTES a la llegada de
+                    // un pedido emitido en t (llega en t + LT): semanas t+LT+1 .. t+LT+X. Sigue al
+                    // forecast. En este modo X se usa solo como SS (la cantidad no vuelve a sumarlo).
+                    if ($ssCalculo === 'cobertura') {
+                        $ssMetodo = 'cobertura';
+                        foreach ($ssSem as $k => $v) {
+                            $sX = 0.0;
+                            for ($j = $k + $L + 1; $j <= $k + $L + $semCobertura && $j < $totSF; $j++) { $sX += $demEfect[$j]; }
+                            $ssSem[$k] = (int) ceil($sX);
+                        }
+                    }
                     $ssHoy = $ssSem[0] ?? ($ssMetodo === 'clasico' ? $ssFijo : 0);   // SS de la semana actual (ficha)
 
                     // Stock Teórico POR SEMANA (columna): balance acumulado considerando solo los
@@ -620,7 +643,9 @@
                     $entIdx   = [];   // OC / reservas / producción que llegan, por índice de semana
                     $enCamino   = 0.0;   // OC de SAP en camino aún no recibidas (se descuentan del pedido)
                     $planCamino = 0.0;   // pedido sugerido en camino aún no recibido (bloquea uno nuevo)
-                    $xCob       = $semCobertura;   // semanas que cubre el pedido tras su llegada
+                    // Semanas que cubre el pedido tras su llegada. En modo "Por semanas de cobertura"
+                    // esas semanas ya son el SS, así que no se vuelven a sumar a la cantidad.
+                    $xCob       = ($ssCalculo === 'cobertura') ? 0 : $semCobertura;
                     foreach ($serieFutura as $k => $w) {
                         $entIdx[$k] = (float) ($entradasProd[$w['semana']] ?? 0);
                         $enCamino  += $entIdx[$k];
@@ -729,7 +754,8 @@
                         //  'estacional' -> Z × CV × demanda promedio LT × √LT (CV y su origen, demanda LT,
                         //                  σ/media que lo marca como estacional).
                         'stock_seguridad_est' => $ssHoy,
-                        'ss_metodo'        => $ssMetodo,          // 'clasico' | 'estacional'
+                        'ss_metodo'        => $ssMetodo,          // 'clasico' | 'estacional' | 'cobertura'
+                        'ss_calculo'       => $ssCalculo,         // parámetro de la empresa: 'calculado' | 'cobertura'
                         'sigma_semanal'    => round($vp['sigma'], 1),
                         'cv_seguridad'     => ($cvSeg !== null) ? round($cvSeg, 3) : null,
                         'cv_origen'        => $cvOrigen,          // 'propio' | 'propio_corto' | 'grupo' | 'empresa' | null

@@ -275,6 +275,15 @@ $(document).ready(function() {
         const pTxt = x > 0 ? '(LT + X)' : 'LT';
         const pNum = x > 0 ? '(' + lt + ' + ' + x + ')' : String(lt);
         const fmt2 = function(v) { return Number(v || 0).toLocaleString('es-CL', { maximumFractionDigits: 2 }); };
+        if (i.metodo === 'cobertura') {
+            // SS por semanas de cobertura: demanda de las X semanas siguientes a la llegada
+            // (semana 1 = la actual; el pedido de hoy llega en la semana 1 + LT).
+            const desde = lt + 2, hasta = lt + 1 + x;
+            return 'SS por semanas de cobertura = demanda de las ' + x + (x === 1 ? ' semana' : ' semanas')
+                 + ' siguientes a la llegada del pedido (LT ' + lt + ' sem: llega en la semana ' + (lt + 1)
+                 + (x === 1 ? '; semana ' + desde : '; semanas ' + desde + ' a ' + hasta) + ') = '
+                 + formatearEntero(stockSegFicha(cod));
+        }
         if (i.metodo !== 'estacional') {
             return 'SS = Z × σ × √' + pTxt + ' = ' + fmt2(z) + ' × ' + formatearEntero(i.sigma) + ' × √' + pNum
                  + ' = ' + formatearEntero(stockSegFicha(cod))
