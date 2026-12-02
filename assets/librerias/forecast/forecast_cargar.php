@@ -12,7 +12,8 @@
  *
  *  Participación de cada producto en su grupo = tasa media ponderada de las últimas
  *  52 semanas (peso exponencial alfa^k, más peso a lo reciente), renormalizada entre
- *  los productos activos. TODO producto Activo (U_Sta_Art) entra, tenga o no ventas: sin
+ *  los productos activos. Las semanas SIN venta cuentan como 0 (el promedio es sobre las
+ *  52 semanas de la ventana, no solo sobre las semanas con venta). TODO producto Activo (U_Sta_Art) entra, tenga o no ventas: sin
  *  ventas recientes (o nunca vendido) su participación es 0 -> forecast 0.
  *
  *    demanda_forecast(producto, semana) = forecast_grupo(semana) * participacion(producto)
@@ -41,6 +42,10 @@ require_once __DIR__ . '/../../../config/conexion.php'; // $pdo (MySQL)
 
 const ALFA    = 0.96;   // decaimiento semanal (~equivale al 0.85 mensual: vida media ~4 meses)
 const VENTANA = 52;     // semanas hacia atrás para la participación
+
+// Peso total de la ventana completa (Σ alfa^k, k = 0..VENTANA-1): denominador de la tasa.
+$PESO_VENTANA = 0.0;
+for ($k = 0; $k < VENTANA; $k++) { $PESO_VENTANA += pow(ALFA, $k); }
 
 // Contexto: empresa activa + versión del presupuesto con la que se calcula. Lo pasa el
 // controlador de la Explosión. El forecast se guarda ESTAMPADO por empresa/versión, y solo
@@ -232,17 +237,20 @@ try {
         foreach ($prod[$id] as $cod => $info) {
             if (isset($activo[$cod]) && !$activo[$cod]) { $inactivosExcluidos++; continue; } // inactivo en SAP -> fuera
 
-            $np = 0.0; $peso = 0.0;
+            // Solo vienen las semanas CON venta; las que faltan valen 0. Por eso se divide por el
+            // peso de la ventana COMPLETA: dividir solo por el peso de las semanas con venta inflaba
+            // a los productos esporádicos (pocas semanas, cantidades grandes) y castigaba a los de
+            // venta regular (backtest: error por producto 67% -> 51% con el grupo real).
+            $np = 0.0;
             foreach ($info['semanas'] as $sem => $dem) {
                 $k = $ultIdx - semAIdx($sem);
                 if ($k < 0 || $k >= VENTANA) { continue; }
-                $w = pow(ALFA, $k);
-                $np += $w * $dem; $peso += $w;
+                $np += pow(ALFA, $k) * $dem;
             }
             // Todo producto ACTIVO entra al forecast, tenga o no ventas recientes: sin venta en la
             // ventana (o nunca vendido) su tasa es 0 -> participación 0 (forecast 0, no le quita
             // demanda a sus hermanos), pero queda en la tabla y en el MRP y admite carga manual.
-            $rate = ($peso > 0) ? max(0.0, $np / $peso) : 0.0;
+            $rate = max(0.0, $np / $PESO_VENTANA);
             $rates[$cod] = $rate; $nombres[$cod] = $info['nombre'];
             $semHist[$cod] = count($info['semanas']);   // semanas con venta real (historia del producto)
         }
