@@ -18,7 +18,8 @@ param(
     [int]    $DiasRetencion    = 30,
     [string] $Mysqldump        = '',   # vacío = se detecta (XAMPP o MariaDB instalado aparte)
     [string] $Php              = '',   # vacío = se detecta (XAMPP o C:\php)
-    [string] $ConfigMysql      = (Join-Path $PSScriptRoot '..\config\config_mysql.php')
+    [string] $ConfigMysql      = (Join-Path $PSScriptRoot '..\config\config_mysql.php'),
+    [string] $CarpetaCopia     = ''    # opcional: 2ª copia fuera del servidor (ej. \\nas\respaldos\mrp)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -107,6 +108,22 @@ echo MYSQL_DB;
 
     Escribir-Log ("OK     {0}  ({1:N1} MB sql -> {2:N1} MB zip, {3:N0} s, {4} respaldo(s) antiguo(s) borrado(s))" -f `
         (Split-Path $zip -Leaf), ($tamSql / 1MB), ($tamZip / 1MB), ((Get-Date) - $inicio).TotalSeconds, @($viejos).Count)
+
+    # Copia externa (opcional). Si falla, el respaldo local ya quedó hecho, pero la tarea
+    # termina con error para que se note en el Programador de tareas y en el log.
+    if ($CarpetaCopia) {
+        try {
+            New-Item -ItemType Directory -Force -Path $CarpetaCopia | Out-Null
+            Copy-Item -Path $zip -Destination $CarpetaCopia -Force
+            $viejosCopia = Get-ChildItem -Path $CarpetaCopia -Filter "$($base)_*.zip" | Where-Object { $_.LastWriteTime -lt $limite }
+            $viejosCopia | Remove-Item -ErrorAction SilentlyContinue
+            Escribir-Log ("COPIA  {0} -> {1}" -f (Split-Path $zip -Leaf), $CarpetaCopia)
+        }
+        catch {
+            Escribir-Log ("ERROR  copia externa a {0}: {1}" -f $CarpetaCopia, $_.Exception.Message)
+            exit 1
+        }
+    }
     exit 0
 }
 catch {
