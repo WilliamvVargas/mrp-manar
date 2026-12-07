@@ -16,12 +16,24 @@
 param(
     [string] $CarpetaRespaldos = 'C:\Respaldos MySQL',
     [int]    $DiasRetencion    = 30,
-    [string] $Mysqldump        = 'C:\xampp\mysql\bin\mysqldump.exe',
-    [string] $Php              = 'C:\xampp\php\php.exe',
+    [string] $Mysqldump        = '',   # vacío = se detecta (XAMPP o MariaDB instalado aparte)
+    [string] $Php              = '',   # vacío = se detecta (XAMPP o C:\php)
     [string] $ConfigMysql      = (Join-Path $PSScriptRoot '..\config\config_mysql.php')
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Detección de ejecutables: primero XAMPP (desarrollo), luego la instalación del servidor.
+function Primer-Existente([string[]] $rutas) {
+    foreach ($r in $rutas) { if ($r -and (Test-Path $r)) { return $r } }
+    return $rutas[0]
+}
+if (-not $Mysqldump) {
+    $mariadb = @(Get-ChildItem 'C:\Program Files\MariaDB *\bin\mariadb-dump.exe' -ErrorAction SilentlyContinue |
+                 Sort-Object FullName -Descending | ForEach-Object { $_.FullName })
+    $Mysqldump = Primer-Existente (@('C:\xampp\mysql\bin\mysqldump.exe') + $mariadb)
+}
+if (-not $Php) { $Php = Primer-Existente @('C:\xampp\php\php.exe', 'C:\php\php.exe') }
 $inicio = Get-Date
 $sello  = $inicio.ToString('yyyy-MM-dd_HHmm')
 New-Item -ItemType Directory -Force -Path $CarpetaRespaldos | Out-Null

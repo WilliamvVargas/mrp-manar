@@ -25,10 +25,11 @@ set_time_limit(0);
 $rootB = dirname(__DIR__);                       // backslashes (para el .exe del venv)
 $rootF = str_replace('\\', '/', $rootB);         // barras normales (para argumentos)
 
+// PHP de línea de comandos: se usa el primero que exista. Cubre XAMPP (desarrollo) y la
+// instalación por separado del servidor (PHP en C:\php, Apache con mod_php).
 $php = 'C:\\xampp\\php\\php.exe';
-if (!is_file($php)) {
-    $alt = dirname(PHP_BINARY) . '\\php.exe';
-    if (is_file($alt)) { $php = $alt; }
+foreach (['C:\\xampp\\php\\php.exe', 'C:\\php\\php.exe', dirname(PHP_BINARY) . '\\php.exe'] as $cand) {
+    if (is_file($cand)) { $php = $cand; break; }
 }
 $py = $rootB . '\\assets\\librerias\\python\\venv\\Scripts\\python.exe';
 $fp = $rootF . '/assets/librerias/python/forecast_prophet.py';
