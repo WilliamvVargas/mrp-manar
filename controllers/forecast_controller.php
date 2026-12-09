@@ -527,6 +527,9 @@ switch ($action) {
     case 'describir_grafico':
 
         // Resumen en lenguaje natural (IA local / Ollama) del forecast del producto.
+        // La IA en CPU puede tardar más que el max_execution_time de PHP (30 s en php.ini de
+        // producción; en Windows cuenta el tiempo real): se amplía para esta llamada.
+        set_time_limit((defined('IA_TIMEOUT_SEG') ? IA_TIMEOUT_SEG : 120) + 30);
         $itemCode = trim($_GET['itemcode'] ?? '');
         if ($itemCode === '') {
             echo json_encode(['status' => 'error', 'message' => 'No se indicó el producto.']);

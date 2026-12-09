@@ -57,11 +57,14 @@
   if (is_file(__DIR__ . '/fecha_simulada.php')) { require_once __DIR__ . '/fecha_simulada.php'; }
 
   //IA local (Ollama) — resúmenes en lenguaje natural del forecast
-  define('IA_PROVEEDOR', 'ollama');                 // 'ollama' (local) — dejado configurable a futuro
-  define('OLLAMA_URL',   'http://localhost:11434'); // servidor Ollama (mismo equipo)
-  define('OLLAMA_MODEL', 'qwen2.5:7b-instruct');    // modelo instalado (buen español; usa GPU dedicada)
-  define('IA_TIMEOUT_SEG', 120);                    // timeout amplio (CPU puede tardar)
-  define('OLLAMA_KEEP_ALIVE', '30m');               // mantiene el modelo cargado en RAM (evita recargas)
-  define('OLLAMA_NUM_PREDICT', 220);                // tope de tokens a generar (resumen corto)
+  // Cada equipo puede sobrescribir estos valores en config/config_ia.php (no versionado; copiar
+  // config_ia.example.php). Ej.: en un servidor sin GPU, un modelo más liviano y más tiempo de espera.
+  if (is_file(__DIR__ . '/config_ia.php')) { require_once __DIR__ . '/config_ia.php'; }
+  defined('IA_PROVEEDOR')       || define('IA_PROVEEDOR', 'ollama');                 // 'ollama' (local) — dejado configurable a futuro
+  defined('OLLAMA_URL')         || define('OLLAMA_URL',   'http://localhost:11434'); // servidor Ollama (mismo equipo)
+  defined('OLLAMA_MODEL')       || define('OLLAMA_MODEL', 'qwen2.5:7b-instruct');    // modelo instalado (buen español; usa GPU dedicada)
+  defined('IA_TIMEOUT_SEG')     || define('IA_TIMEOUT_SEG', 120);                    // timeout amplio (CPU puede tardar)
+  defined('OLLAMA_KEEP_ALIVE')  || define('OLLAMA_KEEP_ALIVE', '30m');               // mantiene el modelo cargado en RAM (evita recargas)
+  defined('OLLAMA_NUM_PREDICT') || define('OLLAMA_NUM_PREDICT', 220);                // tope de tokens a generar (resumen corto)
 
 ?>
