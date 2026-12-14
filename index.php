@@ -16,13 +16,16 @@
     <title>Login</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-    <link href="assets/css/custom.css" rel="stylesheet">
+    <link href="assets/css/custom.css?v=<?= filemtime(__DIR__ . '/assets/css/custom.css') ?>" rel="stylesheet">
 </head>
-<body class="bg-light">
-    <div class="container vh-100 d-flex justify-content-center align-items-center">
+<body class="bg-dark">
+    <div class="container min-vh-100 py-4 d-flex justify-content-center align-items-center">
         <div class="card shadow-sm" style="width: 100%; max-width: 400px;">
             <div class="card-body p-4">
-                <h3 class="text-center mb-4">Iniciar Sesión</h3>
+                <img src="assets/img/login/logo_manar_molderil.png"
+                     alt="Manar | Molderil"
+                     class="d-block mx-auto mb-4 img-fluid">
+                <h1 class="visually-hidden">Iniciar Sesión</h1>
                 <form id="form-login" class="form-validado-estatico form-validar-instantaneo" action="controllers/login_controller.php" novalidate>
                     <div id="modal-mensajes"></div>
                     <input type="hidden"
