@@ -183,8 +183,8 @@ WAPE semanal, WAPE mensual y sesgo. No escribe en la base.
 - **Columna "Cálculo Forecast"** del mantenedor de Forecast (también en el Excel exportado y en el
   resumen con IA): cómo se obtuvo el forecast de cada producto.
   - **Grupo + presupuesto:** el grupo usó el presupuesto.
-  - **Grupo, presupuesto no usado:** el grupo tiene presupuesto, pero no mejoraba la precisión.
-  - **Grupo, sin presupuesto:** el producto es de venta irregular.
+  - **Grupo, con presupuesto, no aplicado:** el grupo tiene presupuesto (por eso no se calcula por producto), pero no mejoraba la precisión.
+  - **Grupo, historia insuficiente:** el grupo no tiene presupuesto y al producto le falta historia para un forecast propio.
   - **Producto, historia propia:** forecast propio del producto.
   - **Manual:** forecast cargado a mano.
 

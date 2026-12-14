@@ -38,9 +38,9 @@ $(document).ready(function() {
                         grupo_presupuesto:     ['Grupo + presupuesto', 'primary',
                             'Forecast de su grupo (familia / sub-familia) calculado con el presupuesto, repartido por la participación del producto.'],
                         grupo_pres_no_usado:   ['Grupo', 'secondary',
-                            'Forecast de su grupo repartido por participación. El grupo tiene presupuesto, pero no se usó porque no mejoraba la precisión.'],
+                            'Forecast de su grupo repartido por participación. Como el grupo tiene presupuesto, no se calcula por producto. El presupuesto no se aplicó al cálculo porque no mejoraba la precisión.'],
                         grupo_sin_presupuesto: ['Grupo', 'secondary',
-                            'Forecast de su grupo repartido por participación. El grupo no tiene presupuesto y el producto no tiene venta regular suficiente para un forecast propio.'],
+                            'Forecast de su grupo repartido por participación. El grupo no tiene presupuesto, pero el producto no tiene historia suficiente para un forecast propio (necesita venta en al menos 26 de las últimas 52 semanas y 2 años de historia).'],
                         producto:              ['Producto', 'success',
                             'Forecast propio con su historia de ventas: su grupo no tiene presupuesto y el producto tiene venta regular.'],
                         manual:                ['Manual', 'warning text-dark',
@@ -49,8 +49,8 @@ $(document).ready(function() {
                             'Forecast de su grupo repartido por participación.']
                     };
                     const SUB = {
-                        grupo_pres_no_usado:   'presupuesto no usado',
-                        grupo_sin_presupuesto: 'sin presupuesto',
+                        grupo_pres_no_usado:   'con presupuesto, no aplicado',
+                        grupo_sin_presupuesto: 'historia insuficiente',
                         producto:              'historia propia'
                     };
                     const c = CALC[row.calculo] || CALC.grupo;
