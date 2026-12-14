@@ -184,7 +184,7 @@ WAPE semanal, WAPE mensual y sesgo. No escribe en la base.
   resumen con IA): cómo se obtuvo el forecast de cada producto.
   - **Familia con presupuesto:** la familia (o sub-familia) tiene presupuesto, así que se calcula
     por familia y se reparte entre sus productos. El tooltip indica si el presupuesto se aplicó.
-  - **Grupo, historia insuficiente:** el grupo no tiene presupuesto y al producto le falta historia para un forecast propio.
+  - **Familia, historia insuficiente:** la familia no tiene presupuesto y al producto le falta historia para un forecast propio.
   - **Producto, historia propia:** forecast propio del producto.
   - **Manual:** forecast cargado a mano.
 
