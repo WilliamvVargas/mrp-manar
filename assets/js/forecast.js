@@ -49,7 +49,7 @@ $(document).ready(function() {
                             'Forecast de su grupo repartido por participación.']
                     };
                     const SUB = {
-                        grupo_pres_no_usado:   'con presupuesto, no aplicado',
+                        grupo_pres_no_usado:   'con presupuesto',
                         grupo_sin_presupuesto: 'historia insuficiente',
                         producto:              'historia propia'
                     };
