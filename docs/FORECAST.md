@@ -18,7 +18,9 @@ enfoque **top-down**:
 2. **Desagregación a productos**: el pronóstico del grupo se reparte entre sus productos
    según la **participación** de cada uno = tasa ponderada (peso exponencial α=0.85, más
    peso a lo reciente) de los **últimos 12 meses**, renormalizada entre los productos
-   **activos**.
+   **activos**. Las semanas **sin venta cuentan como 0**: el promedio se calcula sobre toda la
+   ventana, no solo sobre las semanas con venta. Así los productos esporádicos o recién
+   lanzados no inflan su participación.
    - `demanda_forecast(producto, mes) = forecast_grupo(mes) × participación(producto)`
 3. **Productos inactivos** (SAP `OITM`: `validFor='Y'` y no `frozenFor`) se **excluyen**; su
    parte se redistribuye a los activos.

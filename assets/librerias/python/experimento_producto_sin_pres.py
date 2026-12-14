@@ -41,6 +41,7 @@ ENSAMBLE = (len(sys.argv) > 1 and sys.argv[1] == '1')
 H        = int(sys.argv[2]) if len(sys.argv) > 2 else 52
 
 ALFA, VENTANA = 0.96, 52          # participación (igual que forecast_cargar.php)
+PESO_VENTANA = sum(ALFA ** k for k in range(VENTANA))
 MIN_SEMANAS, MIN_SEM_VENTA = 104, 26
 CPS = 0.10
 
@@ -143,13 +144,15 @@ for gid in sin_pres:
     if ENSAMBLE:
         fc_g = ensamble(fc_g, sg)
 
+    # Igual que forecast_cargar.php: las semanas sin venta cuentan como 0, así que se divide
+    # por el peso de la ventana COMPLETA (no solo por el de las semanas con venta).
     rates = {}
     for p in prods:
         sp = tr[tr['producto_codigo'] == p]
         k = ((corte - sp['ds']).dt.days // 7)
         sp = sp[(k >= 0) & (k < VENTANA)]
         w = ALFA ** k[sp.index]
-        rates[p] = max(0.0, float((w * sp['demanda']).sum() / w.sum())) if w.sum() > 0 else 0.0
+        rates[p] = max(0.0, float((w * sp['demanda']).sum() / PESO_VENTANA))
     suma = sum(rates.values())
 
     n_reg = 0
