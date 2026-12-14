@@ -180,6 +180,16 @@ WAPE semanal, WAPE mensual y sesgo. No escribe en la base.
 
 - **Tabla** `forecast_x_producto`: usar `demanda_forecast_corr` como la demanda oficial (unidades).
 - **Tabla** `forecast_backtest`: confiabilidad por grupo (MAPE bajo = confiable).
+- **Columna "Cálculo Forecast"** del mantenedor de Forecast (también en el Excel exportado y en el
+  resumen con IA): cómo se obtuvo el forecast de cada producto.
+  - **Grupo + presupuesto:** el grupo usó el presupuesto.
+  - **Grupo, presupuesto no usado:** el grupo tiene presupuesto, pero no mejoraba la precisión.
+  - **Grupo, sin presupuesto:** el producto es de venta irregular.
+  - **Producto, historia propia:** forecast propio del producto.
+  - **Manual:** forecast cargado a mano.
+
+  La regla está en `Forecast::claveCalculo` y usa `metodo`, `usa_presupuesto` y
+  `tiene_presupuesto`. La carga crea esta última columna si falta.
 - **Gráfico**: *Consultas SAP → Consulta Facs. y NCs v3 → botón Gráfico producto*. Muestra
   historia (demanda azul / venta roja) + futuro (demanda forecast **morado** / presupuesto **amarillo**).
 

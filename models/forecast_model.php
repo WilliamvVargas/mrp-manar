@@ -26,6 +26,52 @@
         }
 
         /**
+         * Cálculo aplicado al forecast de un producto (lo que muestra la columna "Cálculo Forecast",
+         * el Excel y el resumen con IA). Clave => [etiqueta corta, explicación].
+         */
+        const CALCULOS = [
+            'grupo_presupuesto'     => ['Grupo + presupuesto', 'Forecast de su grupo (familia / sub-familia) calculado con el presupuesto, repartido por la participación del producto.'],
+            'grupo_pres_no_usado'   => ['Grupo (presupuesto no usado)', 'Forecast de su grupo repartido por participación. El grupo tiene presupuesto, pero no se usó porque no mejoraba la precisión.'],
+            'grupo_sin_presupuesto' => ['Grupo (sin presupuesto)', 'Forecast de su grupo repartido por participación. El grupo no tiene presupuesto y el producto no tiene venta regular suficiente para un forecast propio.'],
+            'producto'              => ['Producto (historia propia)', 'Forecast propio con su historia de ventas: su grupo no tiene presupuesto y el producto tiene venta regular.'],
+            'manual'                => ['Manual', 'Forecast cargado a mano (forecast personalizado).'],
+            'grupo'                 => ['Grupo', 'Forecast de su grupo repartido por participación.'],
+        ];
+
+        /** Etiqueta corta del cálculo (clave de CALCULOS). */
+        public static function etiquetaCalculo($clave)
+        {
+            return self::CALCULOS[$clave][0] ?? self::CALCULOS['grupo'][0];
+        }
+
+        /**
+         * Clave del cálculo a partir de los datos del producto. tiene_presupuesto NULL = forecast
+         * cargado antes de existir esa columna -> 'grupo' genérico.
+         */
+        public static function claveCalculo($origen, $metodo, $usaPresupuesto, $tienePresupuesto)
+        {
+            if ($origen === 'manual')                                    { return 'manual'; }
+            if (in_array($metodo, ['prophet_prod', 'fallback_prod'], true)) { return 'producto'; }
+            if ((int) $usaPresupuesto === 1)                             { return 'grupo_presupuesto'; }
+            if ($tienePresupuesto === null || $tienePresupuesto === '')  { return 'grupo'; }
+            return ((int) $tienePresupuesto === 1) ? 'grupo_pres_no_usado' : 'grupo_sin_presupuesto';
+        }
+
+        /** Expresión SQL de forecast_x_producto.tiene_presupuesto (NULL si la base aún no la tiene). */
+        private function colTienePresupuesto($alias = 'f')
+        {
+            static $existe = null;
+            if ($existe === null) {
+                try {
+                    $existe = (bool) $this->pdo->query("SHOW COLUMNS FROM forecast_x_producto LIKE 'tiene_presupuesto'")->fetchAll();
+                } catch (Throwable $e) {
+                    $existe = false;
+                }
+            }
+            return $existe ? "$alias.tiene_presupuesto" : 'NULL';
+        }
+
+        /**
          * Cantidad total de PRODUCTOS distintos con forecast de la empresa activa.
          */
         public function contarTodos()
@@ -126,11 +172,12 @@
         private function forecastEfectivo()
         {
             $lunes = $this->lunesActual();   // yyyy-mm-dd (de date(), seguro para incrustar)
+            $tp    = $this->colTienePresupuesto('f');
             return "(
                 SELECT c.empresa_id, c.producto_codigo, c.producto_nombre,
                        NULL AS familia, NULL AS sub_familia, NULL AS version_presupuesto,
                        c.semana_inicio, YEAR(c.semana_inicio) AS iso_year, WEEK(c.semana_inicio, 3) AS iso_week,
-                       c.demanda_forecast, 0 AS usa_presupuesto, NULL AS semanas_historia,
+                       c.demanda_forecast, 0 AS usa_presupuesto, NULL AS tiene_presupuesto, NULL AS semanas_historia,
                        'Manual' AS calidad, 'manual' AS metodo, 'manual' AS origen
                 FROM forecast_x_producto_custom c
                 WHERE c.empresa_id = ?
@@ -141,7 +188,7 @@
                 SELECT f.empresa_id, f.producto_codigo, f.producto_nombre,
                        f.familia, f.sub_familia, f.version_presupuesto,
                        f.semana_inicio, f.iso_year, f.iso_week,
-                       f.demanda_forecast, f.usa_presupuesto, f.semanas_historia,
+                       f.demanda_forecast, f.usa_presupuesto, $tp AS tiene_presupuesto, f.semanas_historia,
                        f.calidad, f.metodo, 'prophet' AS origen
                 FROM forecast_x_producto f
                 WHERE f.empresa_id = ?
@@ -237,7 +284,8 @@
             } else {
                 $stmt = $this->pdo->prepare(
                     "SELECT producto_nombre, familia, sub_familia, semana_inicio, demanda_forecast,
-                            usa_presupuesto, metodo, calidad, semanas_historia
+                            usa_presupuesto, " . $this->colTienePresupuesto('forecast_x_producto') . " AS tiene_presupuesto,
+                            metodo, calidad, semanas_historia
                      FROM forecast_x_producto
                      WHERE empresa_id = ? AND producto_codigo = ?
                      ORDER BY semana_inicio ASC"
@@ -290,6 +338,11 @@
                 'tendencia'         => $tendencia,
                 'usa_presupuesto'   => ((int) $primero['usa_presupuesto'] === 1),
                 'metodo'            => $primero['metodo'],
+                // Cálculo aplicado, en palabras (para que la IA lo explique sin inventar).
+                'calculo'           => self::CALCULOS[self::claveCalculo(
+                                           ($primero['metodo'] === 'manual') ? 'manual' : 'prophet',
+                                           $primero['metodo'], $primero['usa_presupuesto'],
+                                           $primero['tiene_presupuesto'] ?? null)][1],
                 'calidad'           => $primero['calidad'],
                 'semanas_historia'  => (int) $primero['semanas_historia'],
             ];
@@ -372,7 +425,9 @@
                            MAX(f.usa_presupuesto)        AS usa_presupuesto,
                            MAX(f.semanas_historia)       AS semanas_historia,
                            MAX(f.calidad)                AS calidad,
-                           MAX(f.origen)                 AS origen
+                           MAX(f.origen)                 AS origen,
+                           MAX(f.metodo)                 AS metodo,
+                           MAX(f.tiene_presupuesto)      AS tiene_presupuesto
                     FROM $fe f
                     JOIN (
                         SELECT producto_codigo, MIN(semana_inicio) AS min_semana
@@ -389,7 +444,15 @@
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute(array_merge([$e, $e, $e, $e, $e, $e, $e, $e], $params));
 
-            return $stmt->fetchAll();
+            // Cálculo aplicado (clave + etiqueta) para la columna "Cálculo Forecast" y el Excel.
+            $filas = $stmt->fetchAll();
+            foreach ($filas as &$r) {
+                $r['calculo'] = self::claveCalculo($r['origen'] ?? '', $r['metodo'] ?? '',
+                                                   $r['usa_presupuesto'] ?? 0, $r['tiene_presupuesto'] ?? null);
+                $r['calculo_texto'] = self::etiquetaCalculo($r['calculo']);
+            }
+            unset($r);
+            return $filas;
         }
 
         /**

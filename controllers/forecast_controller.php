@@ -27,6 +27,7 @@ function fcSemIdx($mondayYmd) {
  * los "hechos" ya calculados. Le da contexto de qué significan los datos y le prohíbe inventar.
  */
 function promptResumenForecast(array $h) {
+    unset($h['metodo']);   // código interno; 'calculo' ya lo explica en palabras
     return
         "Eres un analista de demanda. A partir de estos datos del PRONÓSTICO (forecast) semanal " .
         "de un producto, redacta un RESUMEN en ESPAÑOL de 2 a 4 frases, en prosa (sin viñetas), " .
@@ -38,7 +39,8 @@ function promptResumenForecast(array $h) {
         "usa SOLO los valores dados. Responde SIEMPRE en español.\n\n" .
         "Notas de contexto: las unidades son cantidades del producto; el horizonte es de " .
         "'semanas_forecast' semanas (semanal, por lunes ISO); 'usa_presupuesto' indica si el " .
-        "presupuesto se usó como apoyo del cálculo; 'calidad' resume la confiabilidad.\n\n" .
+        "presupuesto se usó como apoyo del cálculo; 'calculo' explica cómo se obtuvo el forecast " .
+        "(menciónalo en una frase corta); 'calidad' resume la confiabilidad.\n\n" .
         "Datos (JSON):\n" . json_encode($h, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
 }
 
@@ -89,7 +91,7 @@ switch ($action) {
             $xlsx = new EscritorXlsx('Forecast');
             $xlsx->encabezados([
                 'Código Producto', 'Nombre Producto', 'Familia', 'Sub-Familia',
-                'Calidad', 'Origen', 'Usa Presupuesto', 'Versión Presupuesto', 'Total Forecast',
+                'Calidad', 'Origen', 'Cálculo Forecast', 'Usa Presupuesto', 'Versión Presupuesto', 'Total Forecast',
                 'Semana', 'Año ISO', 'Semana ISO', 'Demanda Forecast',
             ]);
             // Color de la celda Calidad, igual que los badges del listado:
@@ -109,6 +111,7 @@ switch ($action) {
                     $h['sub_familia'] ?? '',
                     $celdaCalidad,
                     (($h['origen'] ?? '') === 'manual') ? 'Manual' : 'Prophet',
+                    $h['calculo_texto'] ?? '',
                     ((int) ($h['usa_presupuesto'] ?? 0) === 1) ? 'Sí' : 'No',
                     $h['version'] ?? '',
                     (int) round((float) ($h['total_forecast'] ?? 0)),

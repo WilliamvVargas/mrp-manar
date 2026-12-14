@@ -27,21 +27,35 @@ $(document).ready(function() {
             { data: 'sub_familia',      render: $.fn.dataTable.render.text() },
             { data: 'version',          className: 'text-center', render: $.fn.dataTable.render.text() },
             {
-                // Cálculo Forecast: insumos aplicados en el cálculo del forecast del producto.
-                // Extensible: una línea por factor. Hoy: "Presupuesto" (usa_presupuesto) y
-                // "Manual" (origen === 'manual' -> forecast cargado personalizado, manda sobre Prophet).
+                // Cálculo Forecast: cómo se obtuvo el forecast del producto (clave 'calculo' que arma
+                // el modelo: Forecast::claveCalculo). El tooltip explica cada caso.
                 data: null,
                 orderable: false,
                 searchable: false,
-                className: 'text-nowrap small',
+                className: 'small',
                 render: function(data, type, row) {
-                    const icono = function(ok) {
-                        return ok
-                            ? '<i class="bi bi-check-lg text-success"></i>'
-                            : '<i class="bi bi-x-lg text-danger"></i>';
+                    const CALC = {
+                        grupo_presupuesto:     ['Grupo + presupuesto', 'primary',
+                            'Forecast de su grupo (familia / sub-familia) calculado con el presupuesto, repartido por la participación del producto.'],
+                        grupo_pres_no_usado:   ['Grupo', 'secondary',
+                            'Forecast de su grupo repartido por participación. El grupo tiene presupuesto, pero no se usó porque no mejoraba la precisión.'],
+                        grupo_sin_presupuesto: ['Grupo', 'secondary',
+                            'Forecast de su grupo repartido por participación. El grupo no tiene presupuesto y el producto no tiene venta regular suficiente para un forecast propio.'],
+                        producto:              ['Producto', 'success',
+                            'Forecast propio con su historia de ventas: su grupo no tiene presupuesto y el producto tiene venta regular.'],
+                        manual:                ['Manual', 'warning text-dark',
+                            'Forecast cargado a mano (forecast personalizado).'],
+                        grupo:                 ['Grupo', 'secondary',
+                            'Forecast de su grupo repartido por participación.']
                     };
-                    return 'Presupuesto: ' + icono(Number(row.usa_presupuesto) === 1)
-                         + '<br>Manual: '   + icono(row.origen === 'manual');
+                    const SUB = {
+                        grupo_pres_no_usado:   'presupuesto no usado',
+                        grupo_sin_presupuesto: 'sin presupuesto',
+                        producto:              'historia propia'
+                    };
+                    const c = CALC[row.calculo] || CALC.grupo;
+                    const sub = SUB[row.calculo] ? '<br><span class="text-muted">' + SUB[row.calculo] + '</span>' : '';
+                    return '<span class="badge bg-' + c[1] + '" title="' + c[2] + '">' + c[0] + '</span>' + sub;
                 }
             },
             {

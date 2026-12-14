@@ -19,7 +19,7 @@
  los productos de venta regular se pronostican con su propia serie (ver final del archivo).
 
  Escribe: forecast/grupos_forecast.csv
-          (grupo_id, semana, yhat, yhat_lower, yhat_upper, metodo, usa_presupuesto)
+          (grupo_id, semana, yhat, yhat_lower, yhat_upper, metodo, usa_presupuesto, tiene_presupuesto)
           forecast/productos_forecast.csv  (vacío si la opción está apagada)
           (grupo_id, producto_codigo, semana, yhat, yhat_lower, yhat_upper, metodo)
 
@@ -175,6 +175,9 @@ for gid in grupos:
             'yhat_upper':      max(0.0, round(float(r['yhat_upper']), 4)),
             'metodo':          metodo,
             'usa_presupuesto': int(uso_reg),
+            # ¿El grupo TIENE presupuesto en el horizonte? (aunque no se use: la validación interna
+            # puede descartarlo). Lo muestra la UI para explicar el cálculo de cada producto.
+            'tiene_presupuesto': int(bud_fwd > 0),
         })
     print('  grupo %s: %s | presupuesto: %s (%d semanas)'
           % (gid, metodo, 'SI' if uso_reg else 'no', len(df)))

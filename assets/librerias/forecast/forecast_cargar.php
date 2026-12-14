@@ -107,7 +107,7 @@ try {
         $prod[$id][$cod]['semanas'][$r['semana']] = ($prod[$id][$cod]['semanas'][$r['semana']] ?? 0.0) + (float) $r['demanda'];
     }
 
-    $fc = []; $usaPres = []; // [id][semana] => yhat/lo/hi/metodo ; [id] => 0/1
+    $fc = []; $usaPres = []; $tienePres = []; // [id][semana] => yhat/lo/hi/metodo ; [id] => 0/1
     foreach (leerCsv("$DIR/grupos_forecast.csv") as $r) {
         $id = (int) $r['grupo_id'];
         $fc[$id][$r['semana']] = [
@@ -117,6 +117,9 @@ try {
             'metodo' => $r['metodo'],
         ];
         $usaPres[$id] = (int) ($r['usa_presupuesto'] ?? 0);
+        // NULL si el CSV es de una versión anterior (sin la columna): la UI lo muestra genérico.
+        $tienePres[$id] = (isset($r['tiene_presupuesto']) && $r['tiene_presupuesto'] !== '')
+            ? (int) $r['tiene_presupuesto'] : null;
     }
 
     // Forecast PROPIO por producto (grupos sin presupuesto, productos de venta regular). Lo
@@ -212,6 +215,16 @@ try {
     // ---- Insertar --------------------------------------------------------
     // Se reemplaza SOLO el forecast de la empresa activa (no toda la tabla), para no pisar
     // el de otras empresas. <=> es la igualdad null-safe (ejecución suelta sin empresa -> NULL).
+    // Columna tiene_presupuesto (¿el grupo tenía presupuesto, aunque no se usara?): se crea si la
+    // base aún no la tiene, igual que factor/demanda_forecast_corr en forecast_backtest_cargar.php.
+    // (ALTER va antes del DELETE: en MySQL un ALTER confirma la transacción en curso.)
+    if (!$pdo->query("SHOW COLUMNS FROM forecast_x_producto LIKE 'tiene_presupuesto'")->fetchAll()) {
+        $pdo->exec("ALTER TABLE forecast_x_producto
+                    ADD COLUMN tiene_presupuesto tinyint(1) NULL
+                        COMMENT 'El grupo tenia presupuesto en el horizonte (aunque no se usara)'
+                        AFTER usa_presupuesto");
+    }
+
     $del = $pdo->prepare("DELETE FROM forecast_x_producto WHERE empresa_id <=> ?");
     $del->execute([$EMPRESA_ID]);
 
@@ -221,8 +234,8 @@ try {
              iso_year, iso_week, semana_inicio, familia, sub_familia, producto_codigo, producto_nombre,
              demanda_forecast, forecast_grupo, forecast_grupo_min, forecast_grupo_max,
              participacion, metodo, presupuesto_grupo, venta_presupuestada, usa_presupuesto,
-             semanas_historia)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+             tiene_presupuesto, semanas_historia)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ");
 
     $pdo->beginTransaction();
@@ -292,6 +305,7 @@ try {
                     ($presGrupo !== null) ? round($presGrupo, 2) : null,
                     ($ventaPres !== null) ? round($ventaPres, 2) : null,
                     $flag,
+                    $tienePres[$id] ?? null,
                     $semHist[$cod] ?? 0,
                 ]);
                 $filas++;

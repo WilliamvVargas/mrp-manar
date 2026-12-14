@@ -223,6 +223,7 @@ CREATE TABLE `forecast_x_producto` (
   `presupuesto_grupo` decimal(15,2) DEFAULT NULL,
   `venta_presupuestada` decimal(15,2) DEFAULT NULL,
   `usa_presupuesto` tinyint(1) NOT NULL DEFAULT 0,
+  `tiene_presupuesto` tinyint(1) DEFAULT NULL COMMENT 'El grupo tenia presupuesto en el horizonte (aunque no se usara)',
   `semanas_historia` smallint(5) unsigned DEFAULT NULL,
   `calidad` varchar(10) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
