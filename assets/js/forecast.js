@@ -28,25 +28,19 @@ $(document).ready(function() {
             { data: 'version',          className: 'text-center', render: $.fn.dataTable.render.text() },
             {
                 // Cálculo Forecast: cómo se obtuvo el forecast del producto (clave 'calculo' que arma
-                // el modelo: Forecast::claveCalculo). El tooltip explica cada caso.
+                // el modelo: Forecast::claveCalculo). Etiqueta + color, sin tooltip.
                 data: null,
                 orderable: false,
                 searchable: false,
                 className: 'small',
                 render: function(data, type, row) {
                     const CALC = {
-                        grupo_presupuesto:     ['Familia con presupuesto', 'primary',
-                            'Forecast de su familia (familia / sub-familia), que tiene presupuesto, repartido por la participación del producto. El presupuesto se aplicó en el cálculo.'],
-                        grupo_pres_no_usado:   ['Familia con presupuesto', 'primary',
-                            'Forecast de su familia (familia / sub-familia), que tiene presupuesto, repartido por la participación del producto. El presupuesto no se aplicó en el cálculo porque no mejoraba la precisión.'],
-                        grupo_sin_presupuesto: ['Familia', 'secondary',
-                            'Forecast de su familia repartido por participación. La familia no tiene presupuesto, pero el producto no tiene historia suficiente para un forecast propio (necesita venta en al menos 26 de las últimas 52 semanas y 2 años de historia).'],
-                        producto:              ['Producto', 'success',
-                            'Forecast propio con su historia de ventas: su familia no tiene presupuesto y el producto tiene venta regular.'],
-                        manual:                ['Manual', 'warning text-dark',
-                            'Forecast cargado a mano (forecast personalizado).'],
-                        grupo:                 ['Familia', 'secondary',
-                            'Forecast de su familia repartido por participación.']
+                        grupo_presupuesto:     ['Familia con presupuesto', 'primary'],
+                        grupo_pres_no_usado:   ['Familia con presupuesto', 'primary'],
+                        grupo_sin_presupuesto: ['Familia', 'secondary'],
+                        producto:              ['Producto', 'success'],
+                        manual:                ['Manual', 'warning text-dark'],
+                        grupo:                 ['Familia', 'secondary']
                     };
                     const SUB = {
                         grupo_sin_presupuesto: 'historia insuficiente',
@@ -54,7 +48,7 @@ $(document).ready(function() {
                     };
                     const c = CALC[row.calculo] || CALC.grupo;
                     const sub = SUB[row.calculo] ? '<br><span class="text-muted">' + SUB[row.calculo] + '</span>' : '';
-                    return '<span class="badge bg-' + c[1] + '" title="' + c[2] + '">' + c[0] + '</span>' + sub;
+                    return '<span class="badge bg-' + c[1] + '">' + c[0] + '</span>' + sub;
                 }
             },
             {
