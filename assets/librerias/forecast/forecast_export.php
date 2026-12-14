@@ -38,6 +38,7 @@ require_once __DIR__ . '/../../../config/conexion_sqlserver_factory.php';  // co
 require_once __DIR__ . '/../../../models/consultas_sap_model.php';
 require_once __DIR__ . '/imputar_censura.php';                             // imputarCensuraProducto()
 require_once __DIR__ . '/capar_outliers.php';                              // caparOutliersGrupo()
+require_once __DIR__ . '/presupuesto_familia.php';                         // presupuesto por familia
 
 const HORIZONTE = 52;   // semanas a pronosticar
 
@@ -134,12 +135,18 @@ $ventas = $sap->demandaDiariaPorArticulo('', $finStr);
 echo "Filas demanda diaria: " . count($ventas) . "\n";
 
 $grupos = []; $gruposInfo = []; $grupoDem = []; $prodAgg = []; $next = 1;
+// Venta neta $ por grupo (52 semanas y total): base del reparto del presupuesto de familia.
+$grupoNeto52 = []; $grupoNetoTot = [];
+$desde52 = (new DateTime($ultimaSemana))->modify('-51 weeks')->format('Y-m-d');
 foreach ($ventas as $r) {
     $key = claveGrupo($r['Familia'], $r['SubFamilia']);
     if (!isset($grupos[$key])) { $grupos[$key] = $next; $gruposInfo[$next] = [trim((string) $r['Familia']), trim((string) $r['SubFamilia'])]; $next++; }
     $id  = $grupos[$key];
     $sem = lunesDe($r['Fecha']);   // lunes de la semana ISO del día
     $c   = (float) $r['Cantidad'];
+    $neto = (float) ($r['Neto'] ?? 0);
+    $grupoNetoTot[$id] = ($grupoNetoTot[$id] ?? 0.0) + $neto;
+    if ($sem >= $desde52) { $grupoNeto52[$id] = ($grupoNeto52[$id] ?? 0.0) + $neto; }
     $grupoDem[$id][$sem] = ($grupoDem[$id][$sem] ?? 0.0) + $c;
     if (!isset($prodAgg[$id][$r['CodArticulo']])) { $prodAgg[$id][$r['CodArticulo']] = ['nombre' => $r['Articulo'], 'semanas' => []]; }
     $prodAgg[$id][$r['CodArticulo']]['semanas'][$sem] = ($prodAgg[$id][$r['CodArticulo']]['semanas'][$sem] ?? 0.0) + $c;
@@ -212,25 +219,11 @@ if ($CAPAR) {
 // ---- 2) Presupuesto por grupo/MES (MySQL) ---------------------------------
 // Se acota a la empresa + versión recibidas (si vienen). Así el forecast usa SOLO el
 // presupuesto de esa empresa/versión, sin mezclar el resto.
-$condPres = ['familia IS NOT NULL', 'sub_familia IS NOT NULL', 'venta IS NOT NULL'];
-$parPres  = [];
-if ($EMPRESA_ID !== null)   { $condPres[] = 'empresa_id = ?'; $parPres[] = $EMPRESA_ID; }
-if ($VERSION_PRES !== null) { $condPres[] = 'version = ?';    $parPres[] = $VERSION_PRES; }
+// La sub-familia NULL se toma como presupuesto de FAMILIA y se reparte entre los grupos de
+// SAP de esa familia que no tienen presupuesto propio (ver presupuesto_familia.php).
 echo 'Presupuesto: empresa=' . ($EMPRESA_ID ?? '(todas)') . ' | version=' . ($VERSION_PRES ?? '(todas)') . "\n";
-
-$presGrupoMes = [];
-$stPres = $pdo->prepare("
-    SELECT anio, mes, TRIM(familia) fam, TRIM(sub_familia) sub, SUM(venta) p
-    FROM presupuestos
-    WHERE " . implode(' AND ', $condPres) . "
-    GROUP BY anio, mes, TRIM(familia), TRIM(sub_familia)
-");
-$stPres->execute($parPres);
-$rows = $stPres->fetchAll();
-foreach ($rows as $pr) {
-    $key = claveGrupo($pr['fam'], $pr['sub']);
-    $presGrupoMes[$key][sprintf('%04d-%02d', $pr['anio'], $pr['mes'])] = (float) $pr['p'];
-}
+$presGrupoMes = cargarPresupuestoGrupoMes($pdo, $EMPRESA_ID, $VERSION_PRES);
+foreach (aplicarPresupuestoFamilia($presGrupoMes, $gruposInfo, $grupoNeto52, $grupoNetoTot) as $l) { echo "$l\n"; }
 
 /**
  * Prorratea el presupuesto MENSUAL de un grupo a SEMANAS por tasa diaria, entre dos fechas.

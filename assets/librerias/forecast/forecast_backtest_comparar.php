@@ -54,11 +54,11 @@ $grupos = [];
 foreach (leerCsv("$DIR/grupos.csv") as $r) { $grupos[(int) $r['grupo_id']] = [$r['familia'], $r['sub_familia']]; }
 
 $real = [];
-foreach (leerCsv("$DIR/grupos_real.csv") as $r) { $real[(int) $r['grupo_id']][$r['ym']] = (float) $r['demanda_real']; }
+foreach (leerCsv("$DIR/grupos_real.csv") as $r) { $real[(int) $r['grupo_id']][$r['semana']] = (float) $r['demanda_real']; }
 
 function leerForecast($ruta) {
     $fc = [];
-    foreach (leerCsv($ruta) as $r) { $fc[(int) $r['grupo_id']][$r['ym']] = (float) $r['yhat']; }
+    foreach (leerCsv($ruta) as $r) { $fc[(int) $r['grupo_id']][$r['semana']] = (float) $r['yhat']; }
     return $fc;
 }
 $fcReg   = leerForecast("$DIR/grupos_forecast_reg.csv");

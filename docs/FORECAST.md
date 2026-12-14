@@ -138,6 +138,20 @@ PY python/forecast_prophet.py backtest noreg
 assets/librerias/forecast/forecast_backtest_comparar.php
 ```
 
+### Presupuesto por familia
+Los grupos del forecast son familia + sub-familia de SAP. El presupuesto que viene **solo por
+familia** (sub-familia vacía o NULL, como en Molderil) o con la sub-familia igual a la familia
+(como "Chocolatería / Chocolatería" en Manar) se reparte entre los grupos de esa familia en
+`assets/librerias/forecast/presupuesto_familia.php`:
+
+- **Cuándo se reparte:** se decide **mes a mes**. Solo reciben los grupos que ese mes no
+  tienen presupuesto propio (familia + sub-familia exactas).
+- **Cómo se reparte:** en proporción a la venta neta ($) de cada grupo en las últimas 52
+  semanas. Si no hubo venta en ese período, se usa toda su historia; si tampoco hay, partes
+  iguales.
+- **Sin ningún presupuesto:** si la familia no tiene presupuesto por familia ni por
+  sub-familia, el grupo queda sin presupuesto (ver 5.4).
+
 ### 5.4 (Opcional) Forecast por producto en los grupos sin presupuesto
 Opción por empresa `empresas.forecast_producto_sin_pres` (migración
 `sql/2026-12-13_empresas_forecast_producto_sin_pres.sql`, apagada por defecto).

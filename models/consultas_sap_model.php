@@ -804,7 +804,8 @@
          *
          * @param  string $desde Fecha documento desde (inclusive), '' = sin límite.
          * @param  string $hasta Fecha documento hasta (inclusive), '' = sin límite.
-         * @return array Filas: ['Fecha' => 'yyyy-MM-dd', 'CodArticulo', 'Articulo', 'Familia', 'SubFamilia', 'Cantidad'].
+         * @return array Filas: ['Fecha' => 'yyyy-MM-dd', 'CodArticulo', 'Articulo', 'Familia', 'SubFamilia',
+         *                       'Cantidad', 'Neto' ($ neto de la línea, facturas - NC)].
          */
         public function demandaDiariaPorArticulo($desde = '', $hasta = '')
         {
@@ -830,7 +831,8 @@
                     X.Articulo,
                     X.Familia,
                     X.SubFamilia,
-                    SUM(X.Cantidad) AS Cantidad
+                    SUM(X.Cantidad) AS Cantidad,
+                    SUM(X.Neto)     AS Neto
                 FROM (
                     SELECT
                         CONVERT(char(10), T0.DocDate, 126) AS Fecha,
@@ -838,7 +840,8 @@
                         IT.ItemName AS Articulo,
                         UF.Descr    AS Familia,
                         US.Descr    AS SubFamilia,
-                        T1.Quantity AS Cantidad
+                        T1.Quantity AS Cantidad,
+                        T1.LineTotal AS Neto
                     FROM OINV T0
                     INNER JOIN INV1 T1 ON T0.DocEntry = T1.DocEntry
                     LEFT JOIN OITM IT ON IT.ItemCode = T1.ItemCode
@@ -856,7 +859,8 @@
                         IT.ItemName,
                         UF.Descr,
                         US.Descr,
-                        -T1.Quantity
+                        -T1.Quantity,
+                        -T1.LineTotal
                     FROM ORIN T0
                     INNER JOIN RIN1 T1 ON T0.DocEntry = T1.DocEntry
                     LEFT JOIN OITM IT ON IT.ItemCode = T1.ItemCode

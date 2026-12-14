@@ -27,6 +27,7 @@ require_once __DIR__ . '/../../../config/conexion_sqlserver_factory.php';  // co
 require_once __DIR__ . '/../../../models/consultas_sap_model.php';
 require_once __DIR__ . '/imputar_censura.php';                             // imputarCensuraProducto()
 require_once __DIR__ . '/capar_outliers.php';                              // caparOutliersGrupo()
+require_once __DIR__ . '/presupuesto_familia.php';                         // presupuesto por familia
 
 const OCULTOS = 52; // semanas a ocultar y evaluar
 
@@ -120,12 +121,19 @@ $ventas = $sap->demandaDiariaPorArticulo('', $finStr);
 
 $grupos = []; $gruposInfo = []; $demTrain = []; $demReal = []; $next = 1;
 $demTrainProd = []; $prodDeGrupo = [];   // [trimCod][sem]=>dem ; [trimCod]=>id (para imputar por producto)
+$grupoNeto52 = []; $grupoNetoTot = [];   // venta neta $ hasta el corte (reparto del presupuesto de familia)
+$desde52 = (new DateTime($corteMonday))->modify('-51 weeks')->format('Y-m-d');
 foreach ($ventas as $r) {
     $key = claveGrupo($r['Familia'], $r['SubFamilia']);
     if (!isset($grupos[$key])) { $grupos[$key] = $next; $gruposInfo[$next] = [trim((string) $r['Familia']), trim((string) $r['SubFamilia'])]; $next++; }
     $id  = $grupos[$key];
     $sem = lunesDe($r['Fecha']);
     $c   = (float) $r['Cantidad'];
+    if ($sem <= $corteMonday) {
+        $neto = (float) ($r['Neto'] ?? 0);
+        $grupoNetoTot[$id] = ($grupoNetoTot[$id] ?? 0.0) + $neto;
+        if ($sem >= $desde52) { $grupoNeto52[$id] = ($grupoNeto52[$id] ?? 0.0) + $neto; }
+    }
     if ($sem <= $corteMonday)     {
         $demTrain[$id][$sem] = ($demTrain[$id][$sem] ?? 0.0) + $c;
         $t = trim((string) $r['CodArticulo']);
@@ -164,22 +172,11 @@ if ($CAPAR) {
 
 // ---- Presupuesto por grupo/MES (MySQL) ------------------------------------
 // Acotado a la empresa + versión recibidas (si vienen), igual que forecast_export.php.
-$condPres = ['familia IS NOT NULL', 'sub_familia IS NOT NULL', 'venta IS NOT NULL'];
-$parPres  = [];
-if ($EMPRESA_ID !== null)   { $condPres[] = 'empresa_id = ?'; $parPres[] = $EMPRESA_ID; }
-if ($VERSION_PRES !== null) { $condPres[] = 'version = ?';    $parPres[] = $VERSION_PRES; }
+// Sub-familia NULL = presupuesto de FAMILIA, repartido entre sus grupos sin presupuesto propio
+// según la venta neta hasta el corte (sin mirar las semanas ocultas). Ver presupuesto_familia.php.
 echo 'Presupuesto: empresa=' . ($EMPRESA_ID ?? '(todas)') . ' | version=' . ($VERSION_PRES ?? '(todas)') . "\n";
-
-$presGrupoMes = [];
-$stPres = $pdo->prepare("
-    SELECT anio, mes, TRIM(familia) fam, TRIM(sub_familia) sub, SUM(venta) p
-    FROM presupuestos
-    WHERE " . implode(' AND ', $condPres) . "
-    GROUP BY anio, mes, TRIM(familia), TRIM(sub_familia)");
-$stPres->execute($parPres);
-foreach ($stPres->fetchAll() as $pr) {
-    $presGrupoMes[claveGrupo($pr['fam'], $pr['sub'])][sprintf('%04d-%02d', $pr['anio'], $pr['mes'])] = (float) $pr['p'];
-}
+$presGrupoMes = cargarPresupuestoGrupoMes($pdo, $EMPRESA_ID, $VERSION_PRES);
+foreach (aplicarPresupuestoFamilia($presGrupoMes, $gruposInfo, $grupoNeto52, $grupoNetoTot) as $l) { echo "$l\n"; }
 
 // ---- Escribir CSVs (solo grupos con demanda de entrenamiento) --------------
 $fG = fopen("$DIR/grupos.csv", 'w');             fputcsv($fG, ['grupo_id', 'familia', 'sub_familia']);
