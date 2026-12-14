@@ -182,8 +182,8 @@ WAPE semanal, WAPE mensual y sesgo. No escribe en la base.
 - **Tabla** `forecast_backtest`: confiabilidad por grupo (MAPE bajo = confiable).
 - **Columna "Cálculo Forecast"** del mantenedor de Forecast (también en el Excel exportado y en el
   resumen con IA): cómo se obtuvo el forecast de cada producto.
-  - **Grupo + presupuesto:** el grupo usó el presupuesto.
-  - **Grupo con presupuesto:** el grupo tiene presupuesto (por eso no se calcula por producto), pero no mejoraba la precisión.
+  - **Familia con presupuesto:** la familia (o sub-familia) tiene presupuesto, así que se calcula
+    por familia y se reparte entre sus productos. El tooltip indica si el presupuesto se aplicó.
   - **Grupo, historia insuficiente:** el grupo no tiene presupuesto y al producto le falta historia para un forecast propio.
   - **Producto, historia propia:** forecast propio del producto.
   - **Manual:** forecast cargado a mano.

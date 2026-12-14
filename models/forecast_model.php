@@ -30,8 +30,8 @@
          * el Excel y el resumen con IA). Clave => [etiqueta corta, explicación].
          */
         const CALCULOS = [
-            'grupo_presupuesto'     => ['Grupo + presupuesto', 'Forecast de su grupo (familia / sub-familia) calculado con el presupuesto, repartido por la participación del producto.'],
-            'grupo_pres_no_usado'   => ['Grupo con presupuesto', 'Forecast de su grupo repartido por participación. Como el grupo tiene presupuesto, no se calcula por producto. El presupuesto no se aplicó al cálculo porque no mejoraba la precisión.'],
+            'grupo_presupuesto'     => ['Familia con presupuesto', 'Forecast de su familia (familia / sub-familia), que tiene presupuesto, repartido por la participación del producto. El presupuesto se aplicó en el cálculo.'],
+            'grupo_pres_no_usado'   => ['Familia con presupuesto', 'Forecast de su familia (familia / sub-familia), que tiene presupuesto, repartido por la participación del producto. El presupuesto no se aplicó en el cálculo porque no mejoraba la precisión.'],
             'grupo_sin_presupuesto' => ['Grupo (historia insuficiente)', 'Forecast de su grupo repartido por participación. El grupo no tiene presupuesto, pero el producto no tiene historia suficiente para un forecast propio (necesita venta en al menos 26 de las últimas 52 semanas y 2 años de historia).'],
             'producto'              => ['Producto (historia propia)', 'Forecast propio con su historia de ventas: su grupo no tiene presupuesto y el producto tiene venta regular.'],
             'manual'                => ['Manual', 'Forecast cargado a mano (forecast personalizado).'],

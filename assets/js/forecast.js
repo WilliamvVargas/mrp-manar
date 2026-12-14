@@ -35,10 +35,10 @@ $(document).ready(function() {
                 className: 'small',
                 render: function(data, type, row) {
                     const CALC = {
-                        grupo_presupuesto:     ['Grupo + presupuesto', 'primary',
-                            'Forecast de su grupo (familia / sub-familia) calculado con el presupuesto, repartido por la participación del producto.'],
-                        grupo_pres_no_usado:   ['Grupo', 'secondary',
-                            'Forecast de su grupo repartido por participación. Como el grupo tiene presupuesto, no se calcula por producto. El presupuesto no se aplicó al cálculo porque no mejoraba la precisión.'],
+                        grupo_presupuesto:     ['Familia con presupuesto', 'primary',
+                            'Forecast de su familia (familia / sub-familia), que tiene presupuesto, repartido por la participación del producto. El presupuesto se aplicó en el cálculo.'],
+                        grupo_pres_no_usado:   ['Familia con presupuesto', 'primary',
+                            'Forecast de su familia (familia / sub-familia), que tiene presupuesto, repartido por la participación del producto. El presupuesto no se aplicó en el cálculo porque no mejoraba la precisión.'],
                         grupo_sin_presupuesto: ['Grupo', 'secondary',
                             'Forecast de su grupo repartido por participación. El grupo no tiene presupuesto, pero el producto no tiene historia suficiente para un forecast propio (necesita venta en al menos 26 de las últimas 52 semanas y 2 años de historia).'],
                         producto:              ['Producto', 'success',
@@ -49,7 +49,6 @@ $(document).ready(function() {
                             'Forecast de su grupo repartido por participación.']
                     };
                     const SUB = {
-                        grupo_pres_no_usado:   'con presupuesto',
                         grupo_sin_presupuesto: 'historia insuficiente',
                         producto:              'historia propia'
                     };
