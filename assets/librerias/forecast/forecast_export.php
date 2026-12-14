@@ -51,16 +51,34 @@ if (PHP_SAPI === 'cli') {
     $VERSION_PRES = (isset($argv[2]) && $argv[2] !== '') ? $argv[2] : null;
     $impArg       = (isset($argv[3]) && $argv[3] !== '') ? $argv[3] : null;   // override A/B: '1'/'0'
     $capArg       = (isset($argv[4]) && $argv[4] !== '') ? $argv[4] : null;   // override A/B: '1'/'0'
+    $prodArg      = (isset($argv[5]) && $argv[5] !== '') ? $argv[5] : null;   // override A/B: '1'/'0'
 } else {
     $EMPRESA_ID   = (isset($_GET['empresa_id']) && $_GET['empresa_id'] !== '') ? $_GET['empresa_id'] : null;
     $VERSION_PRES = (isset($_GET['version']) && $_GET['version'] !== '') ? $_GET['version'] : null;
     $impArg       = (isset($_GET['imputar']) && $_GET['imputar'] !== '') ? $_GET['imputar'] : null;
     $capArg       = (isset($_GET['capar']) && $_GET['capar'] !== '') ? $_GET['capar'] : null;
+    $prodArg      = (isset($_GET['producto']) && $_GET['producto'] !== '') ? $_GET['producto'] : null;
 }
 // Las dos limpiezas de demanda se deciden POR EMPRESA (columnas forecast_imputar_censura /
 // forecast_capar_outliers); los overrides explícitos solo se usan para experimentos A/B.
 $IMPUTAR = ($impArg !== null) ? ($impArg === '1') : imputarCensuraHabilitado($pdo, $EMPRESA_ID);
 $CAPAR   = ($capArg !== null) ? ($capArg === '1') : caparOutliersHabilitado($pdo, $EMPRESA_ID);
+
+// Forecast propio por PRODUCTO en los grupos SIN presupuesto (columna forecast_producto_sin_pres).
+// Se decide por empresa y viaja al paso 2 (Prophet) por meta.csv. Si la base aún no tiene la
+// columna, queda apagado (comportamiento anterior: todo se pronostica por grupo).
+$PROD_SIN_PRES = false;
+if ($prodArg !== null) {
+    $PROD_SIN_PRES = ($prodArg === '1');
+} elseif (!empty($EMPRESA_ID)) {
+    try {
+        $stPsp = $pdo->prepare("SELECT forecast_producto_sin_pres FROM empresas WHERE id = ?");
+        $stPsp->execute([$EMPRESA_ID]);
+        $PROD_SIN_PRES = ((int) $stPsp->fetchColumn() === 1);
+    } catch (Throwable $e) {
+        $PROD_SIN_PRES = false;
+    }
+}
 
 // Conexión SAP de la EMPRESA (no la por defecto). En CLI no hay sesión, así que la demanda
 // real DEBE salir de la SAP de la empresa recibida; si no, el forecast de otra empresa se
@@ -295,7 +313,9 @@ echo "Estado productos -> activos: $nAct | inactivos: $nInact\n";
 $fM = fopen("$DIR/meta.csv", 'w'); fputcsv($fM, ['clave', 'valor']);
 fputcsv($fM, ['ultimo_actual', $ultimaSemana]);
 foreach ($forecast as $k => $s) { fputcsv($fM, ["forecast_$k", $s]); }
+fputcsv($fM, ['prod_sin_pres', $PROD_SIN_PRES ? 1 : 0]);   // lo lee el paso 2 (no empieza con 'forecast_')
 fclose($fM);
+echo 'Forecast por producto en grupos sin presupuesto: ' . ($PROD_SIN_PRES ? 'SI' : 'no') . "\n";
 
 echo "CSVs escritos en assets/librerias/python/forecast/\n";
 echo "Listo. Siguiente paso: assets/librerias/python/forecast_prophet.py\n";

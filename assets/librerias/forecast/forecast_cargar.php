@@ -20,6 +20,11 @@
  *  usa_presupuesto (por grupo) y venta_presupuestada (participacion × presupuesto de la
  *  semana) viajan a cada producto. Recalcula toda la tabla forecast_x_producto.
  *
+ *  Excepción (opción por empresa forecast_producto_sin_pres): en los grupos SIN presupuesto,
+ *  los productos de venta regular traen su propio forecast (productos_forecast.csv, paso 2,
+ *  metodo 'prophet_prod'/'fallback_prod') y lo usan en vez del reparto. El resto del grupo
+ *  sigue con forecast_grupo × participación.
+ *
  *  Ejecutar (después de los pasos 1 y 2):  http://localhost/manar/assets/librerias/forecast/forecast_cargar.php
  *  Requiere antes: la tabla forecast_x_producto (parte del esquema en sql/manar.sql)
  * ============================================================================
@@ -109,6 +114,23 @@ try {
         $usaPres[$id] = (int) ($r['usa_presupuesto'] ?? 0);
     }
 
+    // Forecast PROPIO por producto (grupos sin presupuesto, productos de venta regular). Lo
+    // escribe el paso 2 solo si la empresa lo tiene activo; si no existe o viene vacío, todo
+    // se reparte por participación como siempre. [id][cod][semana] => yhat/lo/hi/metodo.
+    $fcProd = [];
+    if (is_file("$DIR/productos_forecast.csv")) {
+        foreach (leerCsv("$DIR/productos_forecast.csv") as $r) {
+            $fcProd[(int) $r['grupo_id']][$r['producto_codigo']][$r['semana']] = [
+                'yhat'   => (float) $r['yhat'],
+                'lo'     => (float) $r['yhat_lower'],
+                'hi'     => (float) $r['yhat_upper'],
+                'metodo' => $r['metodo'],
+            ];
+        }
+    }
+    $nProdPropio = 0;
+    foreach ($fcProd as $ps) { $nProdPropio += count($ps); }
+
     // Estado de actividad: los productos inactivos en SAP se excluyen del forecast.
     $activo = [];
     foreach (leerCsv("$DIR/productos_estado.csv") as $r) { $activo[$r['producto_codigo']] = ((int) $r['activo'] === 1); }
@@ -121,7 +143,8 @@ try {
 
     echo "Grupos: " . count($grupos) . " | con forecast: " . count($fc)
        . " | última semana real: $ultimaSem | estado productos: " . count($activo)
-       . " | grupos con presupuesto: " . count($presGrupoSem) . "\n";
+       . " | grupos con presupuesto: " . count($presGrupoSem)
+       . " | productos con forecast propio: $nProdPropio\n";
 
     // ---- Ensamble Prophet + seasonal-naive (50/50) -----------------------
     // Mezcla robusta que reduce varianza (validado por backtest: ~-2 pts WAPE): el yhat de
@@ -159,6 +182,26 @@ try {
             }
         }
         echo "Ensamble Prophet+snaive (50/50): $mezcladas semanas-grupo mezcladas\n";
+
+        // Mismo ensamble para el forecast propio de cada producto, con SU demanda del año anterior.
+        $mezcladasP = 0;
+        foreach ($fcProd as $id => $ps) {
+            foreach ($ps as $cod => $sems) {
+                foreach ($sems as $sem => $f) {
+                    if ($f['metodo'] !== 'prophet_prod') { continue; }
+                    $prev = date('Y-m-d', strtotime($sem . ' -364 days'));
+                    // Sin fila ese lunes = sin venta esa semana (la serie del producto es continua).
+                    $sn    = $prod[$id][$cod]['semanas'][$prev] ?? 0.0;
+                    $nuevo = 0.5 * $f['yhat'] + 0.5 * $sn;
+                    $delta = $nuevo - $f['yhat'];
+                    $fcProd[$id][$cod][$sem]['yhat'] = $nuevo;
+                    $fcProd[$id][$cod][$sem]['lo']   = max(0.0, $f['lo'] + $delta);
+                    $fcProd[$id][$cod][$sem]['hi']   = $f['hi'] + $delta;
+                    $mezcladasP++;
+                }
+            }
+        }
+        if ($mezcladasP > 0) { echo "Ensamble por producto: $mezcladasP semanas-producto mezcladas\n"; }
     }
 
     // ---- Insertar --------------------------------------------------------
@@ -221,7 +264,12 @@ try {
 
             foreach ($rates as $cod => $rate) {
                 $part = ($suma > 0) ? $rate / $suma : 0.0;
-                $demF = $f['yhat'] * $part;
+                // Producto con forecast propio (grupo sin presupuesto, venta regular): usa su serie.
+                // El resto: forecast del grupo × participación. La participación se guarda igual
+                // (informativa) y las columnas forecast_grupo* siguen mostrando el del grupo.
+                $propio = $fcProd[$id][$cod][$sem] ?? null;
+                $demF   = ($propio !== null) ? $propio['yhat'] : $f['yhat'] * $part;
+                $metodo = ($propio !== null) ? $propio['metodo'] : $f['metodo'];
                 // Venta presupuestada del producto = participacion × presupuesto de la semana ($).
                 $ventaPres = ($presGrupo !== null) ? $presGrupo * $part : null;
                 $ins->execute([
@@ -232,7 +280,7 @@ try {
                     round($f['lo'], 4),
                     round($f['hi'], 4),
                     round($part, 8),
-                    $f['metodo'],
+                    $metodo,
                     ($presGrupo !== null) ? round($presGrupo, 2) : null,
                     ($ventaPres !== null) ? round($ventaPres, 2) : null,
                     $flag,

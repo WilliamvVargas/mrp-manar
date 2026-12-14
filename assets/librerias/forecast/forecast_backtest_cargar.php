@@ -126,7 +126,9 @@ try {
     // baseline (grupos sin backtest): factor 1. Solo la empresa activa (no pisa otras).
     $st = $pdo->prepare("UPDATE forecast_x_producto SET factor = 1, demanda_forecast_corr = demanda_forecast WHERE empresa_id <=> ?");
     $st->execute([$EMPRESA_ID]);
-    // aplica el factor del backtest por grupo (empatando por empresa, no global)
+    // aplica el factor del backtest por grupo (empatando por empresa, no global). El factor
+    // corrige el sesgo del modelo del GRUPO: no aplica a los productos con forecast propio
+    // (metodo *_prod, grupos sin presupuesto), que quedan con factor 1.
     $st = $pdo->prepare("
         UPDATE forecast_x_producto f
         JOIN forecast_backtest b
@@ -135,6 +137,7 @@ try {
         SET f.factor = b.factor,
             f.demanda_forecast_corr = ROUND(f.demanda_forecast * b.factor)
         WHERE f.empresa_id <=> ?
+          AND f.metodo NOT IN ('prophet_prod', 'fallback_prod')
     ");
     $st->execute([$EMPRESA_ID]);
 
@@ -145,7 +148,7 @@ try {
     $scoreExpr =
         "( (CASE WHEN f.semanas_historia >= 52 THEN 2 WHEN f.semanas_historia >= 12 THEN 1 ELSE 0 END) * 2"
       . " + (CASE WHEN b.mape IS NULL THEN 0 WHEN b.mape < 30 THEN 2 WHEN b.mape < 60 THEN 1 ELSE 0 END)"
-      . " + (CASE WHEN f.metodo = 'prophet' THEN 1 ELSE 0 END) )";
+      . " + (CASE WHEN f.metodo IN ('prophet', 'prophet_prod') THEN 1 ELSE 0 END) )";
     $stCal = $pdo->prepare("
         UPDATE forecast_x_producto f
         LEFT JOIN forecast_backtest b

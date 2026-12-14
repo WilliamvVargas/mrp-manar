@@ -15,8 +15,13 @@
  (<104 semanas ~ 2 años) o Prophet falla, usa un fallback estacional (promedio de la
  misma semana ISO).
 
+ Opcional (por empresa, clave 'prod_sin_pres' de meta.csv): en los grupos SIN presupuesto,
+ los productos de venta regular se pronostican con su propia serie (ver final del archivo).
+
  Escribe: forecast/grupos_forecast.csv
           (grupo_id, semana, yhat, yhat_lower, yhat_upper, metodo, usa_presupuesto)
+          forecast/productos_forecast.csv  (vacío si la opción está apagada)
+          (grupo_id, producto_codigo, semana, yhat, yhat_lower, yhat_upper, metodo)
 
  Ejecutar con el venv:  python/venv/Scripts/python.exe python/forecast_prophet.py
 ============================================================================
@@ -177,3 +182,109 @@ for gid in grupos:
 out = pd.DataFrame(resultados)
 out.to_csv(os.path.join(DIR, SALIDA), index=False)
 print('Regresor: %s | Grupos: %d | filas: %d -> %s' % ('SI' if USAR_REG else 'NO', len(grupos), len(out), SALIDA))
+
+
+# ============================================================================
+#  Forecast propio por PRODUCTO en los grupos SIN presupuesto (opcional, por empresa).
+# ----------------------------------------------------------------------------
+#  Si el grupo no tiene presupuesto en el horizonte, no hay un total comercial que respetar:
+#  los productos de venta REGULAR se pronostican con su propia serie (Prophet, sin regresor),
+#  en vez de repartir el forecast del grupo por participación. Los de venta irregular o con
+#  poca historia siguen con el reparto del grupo (paso 3), porque su serie es demasiado ruidosa.
+#  Se activa con la clave 'prod_sin_pres' de meta.csv (la escribe el paso 1 según la empresa).
+#  Escribe SIEMPRE productos_forecast.csv (vacío si está apagado), para no dejar uno obsoleto.
+# ============================================================================
+
+# Venta regular: semanas con venta en las últimas 52 (hasta la última real) y largo de la serie.
+PROD_MIN_SEM_VENTA = 26     # al menos la mitad de las semanas del último año con venta
+PROD_MIN_SEMANAS   = MIN_SEMANAS   # 2 años desde su primera venta (estacionalidad anual)
+
+
+def es_regular(serie, ultimo):
+    """serie: DataFrame (ds, y) continuo hasta 'ultimo'. ¿Tiene venta regular?"""
+    if len(serie) < PROD_MIN_SEMANAS:
+        return False
+    ult52 = serie[serie['ds'] > ultimo - pd.Timedelta(weeks=52)]
+    return int((ult52['y'] > 0).sum()) >= PROD_MIN_SEM_VENTA
+
+
+def pronosticar_producto(serie):
+    """Prophet (sin regresor) para un producto; si falla, fallback estacional. -> (fc, metodo)"""
+    try:
+        m = nuevo_prophet()
+        m.fit(serie[['ds', 'y']])
+        fc = m.predict(fut_ds)[['ds', 'yhat', 'yhat_lower', 'yhat_upper']]
+        return fc, 'prophet_prod'
+    except Exception:
+        semana_iso = serie['ds'].dt.strftime('%V').astype(int)
+        filas = []
+        for s_sem in fsemanas:
+            ds = to_ds(s_sem)
+            mismos = serie[semana_iso == int(ds.strftime('%V'))]['y']
+            val = mismos.tail(3).mean() if len(mismos) else serie['y'].tail(8).mean()
+            val = float(val) if pd.notna(val) else 0.0
+            filas.append({'ds': ds, 'yhat': val, 'yhat_lower': val * 0.8, 'yhat_upper': val * 1.2})
+        return pd.DataFrame(filas), 'fallback_prod'
+
+
+SALIDA_PROD = 'productos_forecast.csv' if MODO is None else ('productos_forecast_%s.csv' % MODO)
+COLS_PROD   = ['grupo_id', 'producto_codigo', 'semana', 'yhat', 'yhat_lower', 'yhat_upper', 'metodo']
+
+flag_prod = meta[meta['clave'] == 'prod_sin_pres']['valor']
+PROD_SIN_PRES = (len(flag_prod) > 0 and str(flag_prod.iloc[0]).strip() == '1')
+ruta_dem_prod = os.path.join(DIR, 'productos_demanda.csv')
+res_prod = []
+
+if PROD_SIN_PRES and os.path.isfile(ruta_dem_prod):
+    ultimo = to_ds(meta[meta['clave'] == 'ultimo_actual']['valor'].iloc[0])
+
+    # Grupos sin presupuesto en el horizonte (mismo criterio que el regresor: suma 0).
+    pres_fut = pres.copy()
+    pres_fut['ds'] = pres_fut['semana'].apply(to_ds)
+    pres_fut = pres_fut[pres_fut['ds'].isin(fut_ds['ds'])].groupby('grupo_id')['presupuesto'].sum()
+    sin_pres = [g for g in grupos if float(pres_fut.get(g, 0.0)) <= 0]
+
+    # Productos inactivos en SAP: no se pronostican (el paso 3 también los excluye).
+    inactivos = set()
+    ruta_est = os.path.join(DIR, 'productos_estado.csv')
+    if os.path.isfile(ruta_est):
+        est = pd.read_csv(ruta_est, dtype={'producto_codigo': str})
+        inactivos = set(est[est['activo'] == 0]['producto_codigo'])
+
+    dprod = pd.read_csv(ruta_dem_prod, dtype={'producto_codigo': str})
+    dprod = dprod[dprod['grupo_id'].isin(sin_pres)]
+    n_reg = 0; n_irr = 0
+    for (gid, cod), d in dprod.groupby(['grupo_id', 'producto_codigo']):
+        if cod in inactivos:
+            continue
+        s = d.groupby('semana', as_index=False)['demanda'].sum()
+        s['ds'] = s['semana'].apply(to_ds)
+        s = s[s['ds'] <= ultimo]
+        if s.empty:
+            n_irr += 1
+            continue
+        # Serie continua desde su primera semana con movimiento hasta la última real (huecos = 0).
+        idx = pd.date_range(s['ds'].min(), ultimo, freq='W-MON')
+        serie = (s.set_index('ds')['demanda'].reindex(idx, fill_value=0)
+                 .rename_axis('ds').reset_index().rename(columns={'demanda': 'y'}))
+        if not es_regular(serie, ultimo):
+            n_irr += 1
+            continue
+        fc, met = pronosticar_producto(serie)
+        n_reg += 1
+        for _, r in fc.iterrows():
+            res_prod.append({
+                'grupo_id':        int(gid),
+                'producto_codigo': cod,
+                'semana':          r['ds'].strftime('%Y-%m-%d'),
+                'yhat':            max(0.0, round(float(r['yhat']), 4)),
+                'yhat_lower':      max(0.0, round(float(r['yhat_lower']), 4)),
+                'yhat_upper':      max(0.0, round(float(r['yhat_upper']), 4)),
+                'metodo':          met,
+            })
+    print('Forecast por producto (grupos sin presupuesto: %d): %d regulares con forecast propio, '
+          '%d siguen con el reparto del grupo' % (len(sin_pres), n_reg, n_irr))
+else:
+    print('Forecast por producto en grupos sin presupuesto: desactivado')
+
+pd.DataFrame(res_prod, columns=COLS_PROD).to_csv(os.path.join(DIR, SALIDA_PROD), index=False)

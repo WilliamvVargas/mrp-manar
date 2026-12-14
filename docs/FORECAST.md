@@ -138,6 +138,26 @@ PY python/forecast_prophet.py backtest noreg
 assets/librerias/forecast/forecast_backtest_comparar.php
 ```
 
+### 5.4 (Opcional) Forecast por producto en los grupos sin presupuesto
+Opción por empresa `empresas.forecast_producto_sin_pres` (migración
+`sql/2026-12-13_empresas_forecast_producto_sin_pres.sql`, apagada por defecto).
+
+- **Qué hace:** en los grupos **sin presupuesto en el horizonte** (suma 0), los productos de
+  **venta regular** usan su propio forecast, con Prophet sin regresor y el ensamble si la
+  empresa lo tiene. Venta regular significa venta en al menos 26 de las últimas 52 semanas y
+  al menos 2 años desde su primera venta.
+- **Qué no cambia:** los productos irregulares siguen con `forecast_grupo × participación`, y
+  los grupos con presupuesto quedan igual.
+- **Cómo se ve en la tabla:** las filas quedan con `metodo = 'prophet_prod'` (o
+  `'fallback_prod'`). El factor del backtest de grupo **no** se les aplica (factor 1).
+
+Validar antes de activarla, después del paso 1 de la empresa:
+```
+PY python/experimento_producto_sin_pres.py <ensamble 0|1> 52
+```
+El script oculta las últimas 52 semanas y compara por producto el método actual con el nuevo:
+WAPE semanal, WAPE mensual y sesgo. No escribe en la base.
+
 ---
 
 ## 6. Dónde ver los resultados
